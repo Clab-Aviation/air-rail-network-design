@@ -2,7 +2,7 @@
 
 **Clab · Research software**　|　[中文说明](docs/zh.md)　|　[Model guide](docs/model.md)　|　[Model validation](docs/validation.md)
 
-The airline selects flight legs, aircraft frequencies and transfer services to maximize weekly profit. The three Gurobi models preserve the formulations in the research group's Python scripts.
+在网络层面刻画民航与铁路的合作与竞争关系，从航空公司的视角建立航线规划的决策支持工具。成果发表在交通运输领域知名期刊*Transportation Research Part E: Logistics and Transportation Review*。
 
 ![Figure 2. Frequency links airline decisions to passenger utility, demand and capacity.](docs/figure-2.png)
 
