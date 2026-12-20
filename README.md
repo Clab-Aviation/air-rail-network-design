@@ -2,7 +2,7 @@
 
 **Clab · Research software** | [Chinese guide](docs/zh.md) | [Model guide](docs/model.md) | [21-city case study](docs/validation.md)
 
-We model how airlines and rail operators cooperate and compete across a transportation network. We use this model to develop a decision support tool for airline route planning. Our study was published in *Transportation Research Part E: Logistics and Transportation Review*, a leading journal in transportation research.
+We model how airlines and rail operators cooperate and compete across a transportation network. We use this model to develop a decision support tool for airline route planning. Our study was published in *Transportation Research Part E: Logistics and Transportation Review*.
 
 ![Figure 2. Frequency links airline decisions to passenger utility, demand and capacity.](docs/figure-2.png)
 
