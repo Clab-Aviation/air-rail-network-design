@@ -1,8 +1,8 @@
 # 空铁联运航线网络设计
 
-[项目主页](../README.md) · [模型说明](model.md) · [模型核验](validation.md)
+[项目主页](../README.md) · [模型说明](model.md) · [21 城市算例](validation.md)
 
-本仓库以课题组服务器上的三份 Python 脚本为基准，仅使用 **Gurobi**。建议使用 Python 3.12 和独立虚拟环境。完整算例需要可求解相应规模的有效 Gurobi 许可。请在本机配置许可，原始数据和许可文件均不随仓库分发。
+我们从航空公司的视角研究民航与铁路在航线网络中的竞争与合作。模型以每周利润最大化为目标，联合优化航段选择、各机型的航班频率和中转机场的服务水平。仓库提供论文的 Python 实现，使用 **Gurobi** 求解。
 
 ## 非凸主模型 M 及其两种近似形式
 
@@ -23,41 +23,35 @@
 | --- | --- |
 | [`model.py`](../airrail/model.py) | 主模型及两种近似共用的变量、网络约束和利润函数。`populate` 负责组装模型，`set_profit` 定义利润 |
 | [inputs.py](../airrail/inputs.py) | 读取原始文件，计算需求、票价、效用、成本，筛选中转行程 |
-| [solve.py](../airrail/solve.py) | 校验模型、调用 Gurobi、输出目标值、上界和求解间隙 |
-| [baseline.toml](../airrail/baseline.toml) | 原始脚本和输入的文件摘要、模型指纹、规模、求解参数 |
-| [demo.py](../airrail/demo.py) | 双向直飞的虚拟算例，无需课题组数据 |
-| [test_solver.py](../tests/test_solver.py) | C17、中转范围、示例求解、时限状态及完整模型核验 |
+| [solve.py](../airrail/solve.py) | 调用 Gurobi，输出求解状态、目标值、上界和相对间隙 |
+| [demo.py](../airrail/demo.py) | 两个城市之间的双向直飞示例 |
 
 ## 先运行示例
 
-虚拟算例与 GitHub 自动测试使用 Gurobi 13.x。请在仓库根目录执行以下命令。主模型的示例利润约为 **5,036.61**。
+我们提供了一个两城市虚拟算例，无需研究数据即可运行。请在独立的 Python 3.12 环境中使用 Gurobi 13.x，在仓库根目录执行以下命令。主模型在该虚拟算例中的每周利润约为 **5,036.61**。
 
 ```bash
 python -m pip install -r requirements-demo.txt
-python -m airrail --demo --method m
-python -m unittest discover -s tests -v
+python -m airrail --demo --method m --output runs/demo.json
 ```
 
-## 运行课题组算例
+## 运行 21 城市算例
 
-原始模型使用 **Gurobi 12.0.3**。该安装包自带的小规模许可已过期。请在单独的 Python 3.12 环境中安装原版依赖，并配置支持该版本和模型规模的有效许可。
+论文研究的网络包含 21 个城市、72 条有向航段和 182 个有向起讫点市场。主模型和两种近似的变量及约束数量见[算例规模表](validation.md#formulation-sizes)。
 
-将 `DATA_DIR` 替换为存放 `23_data3.xlsx`、`candidate_flight.xlsx`、`cities_GDP.xlsx`、`城市编号映射.csv` 和 `od_path_link_dic.txt` 的目录。程序直接读取服务器原始格式。安装依赖后，第一条建模命令用于核验，下一条命令进行 60 秒试跑。
+**数据可用性**　研究数据未随仓库分发。已获得数据的读者可将 `DATA_DIR` 替换为存放[五个输入文件](model.md#input-files)的目录。
+
+请在单独的 Python 3.12 环境中安装依赖，并配置支持完整算例规模的 **Gurobi 12.0.3** 有效许可。安装后，根据需要选择主模型 M、保守近似 MC 或松弛近似 MR 的求解命令。
 
 ```bash
 python -m pip install -r requirements.txt
-python -m airrail --data "DATA_DIR" --method m --check --verify-lp
-python -m airrail --data "DATA_DIR" --method m --threads 2 --seconds 60 --output runs/m.json --solution runs/m.sol
+python -m airrail --data "DATA_DIR" --method m  --output runs/m.json
+python -m airrail --data "DATA_DIR" --method mc --output runs/mc.json
+python -m airrail --data "DATA_DIR" --method mr --output runs/mr.json
 ```
 
-| 参数 | 代码文件 | 指纹 |
-| --- | --- | --- |
-| `--method m` | [`model_m.py`](../airrail/model_m.py) | `94ea0738` |
-| `--method mc` | [`model_mc.py`](../airrail/model_mc.py) | `14a5210a` |
-| `--method mr` | [`model_mr.py`](../airrail/model_mr.py) | `dcfa9197` |
+## 查看求解结果
 
-完整算例未指定 `--threads` 时沿用原脚本的 64 线程。各脚本的需求取整顺序、效用参数、离散点设置均按各自版本保留。若要沿用原始求解设置，去掉 `--threads 2 --seconds 60`。
+程序将求解摘要保存在 `runs/` 目录下的 JSON 文件中。若要查看主模型的航班频率和中转服务决策，可在 M 的命令末尾加上 `--solution runs/m.sol`。求解器找到可行解后会将变量值写入该文件。
 
-**查看求解结果**　`source` 对应上表中的模型文件。`built` 表示只完成了建模检查。`optimal` 表示求解器在容差内判定最优。`time_limit` 表示达到时限，此时请同时查看 `incumbent`（当前可行解目标值）、`upper_bound`（上界）及 `relative_gap`（相对间隙）。有可行解时，`.sol` 文件保存各个变量的值。
-
-**核验范围**　主模型和两种近似的规模、指纹和 LP 导出文件均与各自的原始脚本一致。GitHub 自动测试使用虚拟数据。组内在本机设置 `AIRRAIL_DATA` 和 `AIRRAIL_SOURCE` 两个环境变量后，可以分别检查完整模型和原始脚本版本。详见[核验记录](validation.md)。
+先查看 `status`。`optimal` 表示求解器在容差内判定最优。`time_limit` 表示达到时限，此时需结合 `incumbent`（当前最佳可行解目标值）、`upper_bound`（目标值上界）和 `relative_gap`（相对最优性间隙）判断解的质量。

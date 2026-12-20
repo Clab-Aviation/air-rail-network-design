@@ -1,33 +1,32 @@
-# Model validation
+# 21-city case study
 
 [Home](../README.md) · [Model guide](model.md) · [中文说明](zh.md)
 
-## Reference builds
+We use a network of 21 cities, 72 directed flight legs and 182 origin–destination markets to study how passenger choice affects flight frequencies and transfer services. The airline maximizes weekly profit after accounting for flight operating costs and investment in transfer services.
 
-The links open the model-specific choice constraints. All three formulations use [the same network and profit code](../airrail/model.py). We built each model using the 21-city dataset and compared it with a separate run of the corresponding original script. The comparison used Python 3.12.14 on Windows, gurobipy 12.0.3, NumPy 2.3.5, pandas 3.0.1 and openpyxl 3.1.5.
+## Formulation sizes
 
-| Model file | Variables | Binary | Linear | Quadratic | Exponential | Gurobi fingerprint |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| [`model_m.py`](../airrail/model_m.py) | 1,504 | 560 | 1,916 | 182 | 182 | `94ea0738` |
-| [`model_mc.py`](../airrail/model_mc.py) | 92,686 | 36,960 | 75,626 | 0 | 0 | `14a5210a` |
-| [`model_mr.py`](../airrail/model_mr.py) | 56,468 | 18,760 | 57,790 | 0 | 0 | `dcfa9197` |
+The table reports Gurobi's counts before presolve for the full instance. Binary variables are included in the total variable count. Linear, quadratic and exponential constraints are reported separately.
 
-All three builds matched the corresponding source counts and fingerprints before presolve. Each LP file was byte-identical to the source export in this environment. [baseline.toml](../airrail/baseline.toml) records the source and input SHA-256 digests, the five counts in table order, fingerprints, LP digests and solver settings. The LP digest comparison normalizes CRLF to LF for portability.
+| Formulation | Implementation | Variables | Binary | Linear | Quadratic | Exponential |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| M · Nonconvex model | [`model_m.py`](../airrail/model_m.py) | 1,504 | 560 | 1,916 | 182 | 182 |
+| MC · Conservative approximation | [`model_mc.py`](../airrail/model_mc.py) | 92,686 | 36,960 | 75,626 | 0 | 0 |
+| MR · Relaxed approximation | [`model_mr.py`](../airrail/model_mr.py) | 56,468 | 18,760 | 57,790 | 0 | 0 |
 
-## Repeat the checks
+For each market, M uses one exponential constraint and one quadratic constraint to represent passenger choice. MC and MR replace these constraints with linear inequalities, interpolation weights and binary interval selectors. MC uses 200 intervals per market and MR uses 100. This accounts for the difference of 18,200 binary variables.
 
-Install [the reference requirements](../requirements.txt) with a valid Gurobi 12.0.3 license. GitHub Actions uses a separate Gurobi 13.x environment solely for the synthetic tests. With the five original files in `DATA_DIR`, run
+## Interpreting results
 
-```bash
-python -m airrail --data "DATA_DIR" --method m --check --verify-lp
-python -m airrail --data "DATA_DIR" --method mc --check --verify-lp
-python -m airrail --data "DATA_DIR" --method mr --check --verify-lp
-```
+The [run instructions](../README.md#run-the-21-city-instance) save a JSON summary for each formulation.
 
-The `source` field names the model file linked above. A successful check returns `status = built` and `matches_reference = true`. The LP is written to a temporary directory for comparison. On mismatch, confirm the exact file versions, interpreter, package versions and operating system before investigating individual rows. Reordering a workbook or changing the LP writer can affect the checks.
+| Field | Interpretation |
+| --- | --- |
+| `status` | How optimization ended. An `optimal` status means Gurobi proved optimality within its tolerances. |
+| `incumbent` | Weekly profit of the best feasible solution found. A null value means no feasible solution was available at termination. |
+| `upper_bound` | Upper bound on the maximum profit for the selected formulation, when available. |
+| `relative_gap` | Relative optimality gap for that formulation. A value of 0.01 corresponds to 1%. |
 
-For local integration tests, set `AIRRAIL_DATA` to the private input directory and `AIRRAIL_SOURCE` to the directory containing the three original scripts. Then run `python -m unittest discover -s tests -v`. The source check reads file digests without executing the original scripts.
+The solver gap measures progress within one formulation. To interpret differences in profit across M, MC and MR, also consider the [demand rounding and utility parameters](model.md#parameter-settings).
 
-## Solve checks
-
-The two-city example solved to Gurobi's optimal status for each method. Each 21-city model returned an incumbent in a separate 60-second, two-thread smoke test. All three full-instance runs reached the time limit. These checks establish model construction and solver execution only. Optimality and the reproduction of any specific experimental result require separate evidence.
+For a detailed schedule, add `--solution runs/m.sol` to the M command. In the solution file, `w_a_p_` identifies flight frequencies by leg and aircraft type, `z_ih_C37_` identifies transfer service levels, and `flow_od_k_` gives itinerary passenger counts for M. MC and MR express flows as market shares.

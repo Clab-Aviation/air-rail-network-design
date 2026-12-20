@@ -82,7 +82,7 @@ class ReferenceTests(unittest.TestCase):
                 self.assertTrue(report["matches_reference"])
 
     @unittest.skipUnless(os.environ.get("AIRRAIL_SOURCE"), "Original scripts required")
-    def test_server_scripts(self):
+    def test_reference_file_digests(self):
         verify_files(
             Path(os.environ["AIRRAIL_SOURCE"]),
             {

@@ -73,7 +73,7 @@ def transfer_paths(CanNode_set, CanAirlink, od_AirCanPath_link_dic, Airlink):
 def load_network(root: Path, method: str):
     """Read the authors' input files and compute model-specific demand."""
 
-    # Market indices and the two distance conventions used by the source scripts.
+    # Market indices and distance conventions for demand and travel costs.
     with open(root / "od_path_link_dic.txt", "r", encoding="utf-8") as f:
         od_path_link_dic = ast.literal_eval(f.read())
     OD_set = set(od_path_link_dic.keys())
@@ -267,7 +267,7 @@ def load_network(root: Path, method: str):
         if temp_dict:
             od_AirCanPath_CanAirlink_dic[od_pair] = temp_dict
 
-    # The candidate workbook supplies the same exclusion set as the server literal.
+    # Exclude candidate flight legs when identifying existing services.
     allowed_pairs = CanAirlink
     df = pd.read_excel(root / "23_data3.xlsx")
     ExiAirlink = set()

@@ -1,4 +1,4 @@
-"""Verify the source formulation before running Gurobi."""
+"""Build and solve the air–rail network design problem with Gurobi."""
 
 import hashlib
 import math

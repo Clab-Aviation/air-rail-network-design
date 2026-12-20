@@ -1,6 +1,6 @@
 # Model guide
 
-[Home](../README.md) · [Validation](validation.md) · [中文说明](zh.md)
+[Home](../README.md) · [21-city case study](validation.md) · [中文说明](zh.md)
 
 ## Input files
 
@@ -28,22 +28,22 @@ M is the original nonconvex model. MC and MR approximate its passenger choice co
 
 Equation (40) uses ln(α) − ln(1 − α). Both approximations use interval selection variables for ln(α). The linear inequalities for ln(1 − α) require no additional binary variables. MR uses the tangent inequalities in Eq. (47). MC uses slopes between consecutive grid points.
 
-For shared constraints, start at `populate` in [model.py](../airrail/model.py). The labels below refer to the source code. Row names and variable order are preserved so that the LP exports can be compared directly.
+For the shared network constraints and objective, start at `populate` in [model.py](../airrail/model.py). The labels below identify the corresponding constraint groups in the code.
 
-| Source block | Function |
+| Code block | Function |
 | --- | --- |
 | C10, C13–C15 | Transfer service selection and capacity. `transfer_paths` includes air connections with at least one candidate air leg. |
 | C11–C12 | Market activation |
-| C16–C17 | Each candidate leg bounds itinerary activation from above. The last candidate leg in source order gives the lower bound in `add_c17`. |
+| C16–C17 | Each candidate leg bounds itinerary activation from above. The last candidate leg in the itinerary gives the lower bound in `add_c17`. |
 | C18–C22 | Activation and frequency bounds, frequency by aircraft type, fleet balance |
 | C23–C25 | Minimum flight frequency along an itinerary, with a selector for each itinerary–leg incidence |
 | C26–C28 | Shared utility and outside options, followed by the selected model's choice constraints. |
 | C30 | Passenger load versus seats by aircraft type |
 | C9 | `set_profit` deducts transfer investments and flight operating costs from receipts on air legs. |
 
-The 21-city M build retains 36 transfer itineraries and 220 frequency selectors. Candidate paths without candidate air legs have no C17 row. The code keeps the naming differences between the three source files.
+In the 21-city case, M includes 36 transfer itineraries in the transfer service constraints and uses 220 frequency selectors. Candidate paths without candidate air legs have no C17 row.
 
-## Source-specific settings
+## Parameter settings
 
 | Setting | M | MC | MR |
 | --- | --- | --- | --- |
@@ -58,4 +58,4 @@ The discrete formulations multiply shares by demand for both revenue and capacit
 
 ## Output files
 
-`--output runs/case.json` saves the status, model dimensions and solution summary. `--solution runs/case.sol` saves named variable values if an incumbent exists. Use a distinct path per run. Exit code 2 indicates a command error or a solve with no incumbent. `--check` returns `built` after a successful structural check and skips optimization.
+`--output runs/case.json` saves the status, model dimensions and solution summary. `--solution runs/case.sol` saves named variable values if an incumbent exists. Use a distinct path per run. Exit code 2 indicates a command error or a solve with no incumbent.

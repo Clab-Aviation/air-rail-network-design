@@ -26,7 +26,7 @@ def main():
     parser.add_argument(
         "--verify-lp",
         action="store_true",
-        help="Also compare the LP digest with the source export",
+        help="Check the exported LP against the recorded SHA-256 digest",
     )
     parser.add_argument("--threads", type=int)
     parser.add_argument("--seconds", type=float)

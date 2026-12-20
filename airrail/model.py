@@ -1,4 +1,4 @@
-"""Gurobi network design with the original row names and construction order."""
+"""Network constraints and airline profit for M and its two approximations."""
 
 import gurobipy as gp
 from gurobipy import GRB
@@ -10,7 +10,7 @@ FORMULATIONS = {"m": model_m, "mc": model_mc, "mr": model_mr}
 
 
 def add_c17(M1, od_AirCanPath_CanAirlink_dic, x_a_C35_GRB, y_od_k_C36_GRB):
-    """Preserve the source lower bound on the last candidate leg."""
+    """Use the last candidate leg to bound itinerary activation from below."""
     for o, d in od_AirCanPath_CanAirlink_dic.keys():
         for k in od_AirCanPath_CanAirlink_dic[o, d].keys():
             for i, j in od_AirCanPath_CanAirlink_dic[o, d][k]:
@@ -142,7 +142,7 @@ def set_profit(M1, data: Network, method, flow_od_k_GRB, z_i_h_C37_GRB, w_a_p_C3
 def populate(M1: gp.Model, data: Network, method: str):
     """Build the complete formulation in an empty Gurobi model."""
 
-    # Decision variables in server order, including all 220 frequency selectors.
+    # The 21-city network has 220 itinerary–leg frequency selectors.
     flow_od_k_GRB = {}
     for o, d in data.od_AirPath_dic.keys():
         for k in data.od_AirPath_dic[o, d]:

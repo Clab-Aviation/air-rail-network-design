@@ -1,6 +1,6 @@
 # Air-Rail Integrated Flight Network Design
 
-**Clab · Research software**　|　[中文说明](docs/zh.md)　|　[Model guide](docs/model.md)　|　[Model validation](docs/validation.md)
+**Clab · Research software**　|　[中文说明](docs/zh.md)　|　[Model guide](docs/model.md)　|　[21-city case study](docs/validation.md)
 
 在网络层面刻画民航与铁路的合作与竞争关系，从航空公司的视角建立航线规划的决策支持工具。成果发表在交通运输领域知名期刊*Transportation Research Part E: Logistics and Transportation Review*。
 
@@ -8,17 +8,16 @@
 
 ## Start with a small example
 
-Use **Python 3.12** in a clean environment. The [demo environment](requirements-demo.txt) uses **Gurobi 13.x** for the synthetic example and GitHub Actions. Run from the repository root.
+We provide a synthetic round trip between two cities so readers can run the model without the research dataset. Use **Python 3.12** and the [Gurobi 13.x demo environment](requirements-demo.txt). Run the following commands from the repository root.
 
 ```bash
 python -m pip install -r requirements-demo.txt
 python -m airrail --demo --method m --output runs/demo.json
-python -m unittest discover -s tests -v
 ```
 
-The synthetic round trip uses the same model builder as the research instance. The M example returns a weekly profit of **5,036.61**. Try `--method mc` and `--method mr` for the discrete formulations.
+The expected weekly profit for this example is **5,036.61** under M. To run either approximation, change `--method m` to `--method mc` or `--method mr`.
 
-**Gurobi license.** The small example fits a current size-limited Gurobi license. The bundled license in the 12.0.3 wheel has expired. The full 21-city optimization requires a valid Gurobi license covering the model size. Configure it locally. Keep license files, keys and original data outside the repository.
+The example fits within the limits of a valid size-limited Gurobi license.
 
 ## Nonconvex model M and its two approximations
 
@@ -37,15 +36,17 @@ Because the second term is subtracted, MC raises the left-hand side of the choic
 
 ## Run the 21-city instance
 
-For the original model fingerprints, use a separate Python 3.12 environment with **Gurobi 12.0.3** and a valid license for that release. Install the [pinned reference requirements](requirements.txt). Replace `DATA_DIR` with the [private input directory](docs/model.md#input-files). After installation, the commands verify M, run a short M solve and solve the relaxed approximation MR.
+We study a network of 21 cities, 72 directed flight legs and 182 origin–destination markets. The [case study](docs/validation.md) gives the size of M and its two approximations.
+
+**Data availability.** The research dataset is not distributed with this repository. Readers with access to the data can replace `DATA_DIR` with the directory containing the [five input files](docs/model.md#input-files).
+
+Use a separate **Python 3.12** environment with **Gurobi 12.0.3** and a valid license for the full instance. Install the dependencies, then run the command for the formulation of interest.
 
 ```bash
 python -m pip install -r requirements.txt
-python -m airrail --data "DATA_DIR" --method m --check --verify-lp
-python -m airrail --data "DATA_DIR" --method m --threads 2 --seconds 60 --output runs/m.json --solution runs/m.sol
+python -m airrail --data "DATA_DIR" --method m  --output runs/m.json
+python -m airrail --data "DATA_DIR" --method mc --output runs/mc.json
 python -m airrail --data "DATA_DIR" --method mr --output runs/mr.json
 ```
 
-Every full build checks the input digests, model dimensions and Gurobi fingerprint before optimization. `--verify-lp` also compares the exported formulation against the source snapshot. For solver results, read `status`, `incumbent`, `upper_bound` and `relative_gap` together. A time-limited run may have a feasible solution without a proof of optimality.
-
-The [validation record](docs/validation.md) describes the three source comparisons and how to repeat them. Only the synthetic examples run on GitHub Actions.
+Results are saved in `runs/`. Each JSON file reports the solver status, best feasible objective, upper bound and relative gap. To inspect flight frequencies and transfer decisions, add `--solution runs/m.sol` to the M command. See [Interpreting results](docs/validation.md#interpreting-results) for details.
