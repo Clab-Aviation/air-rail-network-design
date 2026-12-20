@@ -8,17 +8,17 @@ The airline selects flight legs, aircraft frequencies and transfer services to m
 
 ## Start with a small example
 
-Use **Python 3.12** in a clean environment. The [requirements](requirements.txt) pin **Gurobi 12.0.3** and the data libraries. Run from the repository root.
+Use **Python 3.12** in a clean environment. The [demo environment](requirements-demo.txt) uses **Gurobi 13.x** for the synthetic example and GitHub Actions. Run from the repository root.
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-demo.txt
 python -m airrail --demo --method m --output runs/demo.json
 python -m unittest discover -s tests -v
 ```
 
 The synthetic round trip uses the same model builder as the research instance. The M example returns a weekly profit of **5,036.61**. Try `--method mc` and `--method mr` for the discrete formulations.
 
-**Gurobi license.** The small example fits the size-limited license bundled with the pip distribution. The full 21-city optimization requires a valid Gurobi license covering the model size. Configure it locally. Keep license files, keys and original data outside the repository.
+**Gurobi license.** The small example fits a current size-limited Gurobi license. The bundled license in the 12.0.3 wheel has expired. The full 21-city optimization requires a valid Gurobi license covering the model size. Configure it locally. Keep license files, keys and original data outside the repository.
 
 ## Choose a formulation
 
@@ -34,9 +34,10 @@ Read [network constraints and profit](airrail/model.py), [MC and MR constraints]
 
 ## Run the 21-city instance
 
-Replace `DATA_DIR` with the [private input directory](docs/model.md#input-files). The first command builds and verifies M. The second runs a short solve with explicit limits. The third uses the source settings for MR.
+For the original model fingerprints, use a separate Python 3.12 environment with **Gurobi 12.0.3** and a valid license for that release. Install the [pinned reference requirements](requirements.txt). Replace `DATA_DIR` with the [private input directory](docs/model.md#input-files). The first command builds and verifies M. The second runs a short solve with explicit limits. The third uses the source settings for MR.
 
 ```bash
+python -m pip install -r requirements.txt
 python -m airrail --data "DATA_DIR" --method m --check --verify-lp
 python -m airrail --data "DATA_DIR" --method m --threads 2 --seconds 60 --output runs/m.json --solution runs/m.sol
 python -m airrail --data "DATA_DIR" --method mr --output runs/mr.json

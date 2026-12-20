@@ -2,7 +2,7 @@
 
 [项目主页](../README.md) · [模型说明](model.md) · [模型核验](validation.md)
 
-本仓库以课题组服务器上的三份 Python 脚本为基准，只使用 **Gurobi 12.0.3**。建议使用 Python 3.12 和独立虚拟环境。完整算例需要可求解相应规模的有效 Gurobi 许可。请在本机配置许可，原始数据和许可文件均不随仓库分发。
+本仓库以课题组服务器上的三份 Python 脚本为基准，仅使用 **Gurobi**。建议使用 Python 3.12 和独立虚拟环境。完整算例需要可求解相应规模的有效 Gurobi 许可。请在本机配置许可，原始数据和许可文件均不随仓库分发。
 
 ## 查看代码
 
@@ -18,19 +18,22 @@
 
 ## 先运行示例
 
-在仓库根目录执行以下命令。主模型的示例利润约为 **5,036.61**。
+虚拟算例与 GitHub 自动测试使用 Gurobi 13.x。请在仓库根目录执行以下命令。主模型的示例利润约为 **5,036.61**。
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-demo.txt
 python -m airrail --demo --method m
 python -m unittest discover -s tests -v
 ```
 
 ## 运行课题组算例
 
+原始模型使用 **Gurobi 12.0.3**。该安装包自带的小规模许可已过期。请在单独的 Python 3.12 环境中安装原版依赖，并配置支持该版本和模型规模的有效许可。
+
 将 `DATA_DIR` 替换为存放 `23_data3.xlsx`、`candidate_flight.xlsx`、`cities_GDP.xlsx`、`城市编号映射.csv` 和 `od_path_link_dic.txt` 的目录。程序直接读取服务器原始格式。核验命令只建模，第二条命令进行 60 秒试跑。
 
 ```bash
+python -m pip install -r requirements.txt
 python -m airrail --data "DATA_DIR" --method m --check --verify-lp
 python -m airrail --data "DATA_DIR" --method m --threads 2 --seconds 60 --output runs/m.json --solution runs/m.sol
 ```

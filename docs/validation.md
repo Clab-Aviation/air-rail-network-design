@@ -16,7 +16,7 @@ All three builds matched the corresponding source counts and fingerprints before
 
 ## Repeat the checks
 
-Install the pinned environment in [the setup guide](../README.md). With the five original files in `DATA_DIR`, run
+Install [the reference requirements](../requirements.txt) with a valid Gurobi 12.0.3 license. GitHub Actions uses a separate Gurobi 13.x environment solely for the synthetic tests. With the five original files in `DATA_DIR`, run
 
 ```bash
 python -m airrail --data "DATA_DIR" --method m --check --verify-lp
