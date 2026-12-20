@@ -4,14 +4,24 @@
 
 本仓库以课题组服务器上的三份 Python 脚本为基准，仅使用 **Gurobi**。建议使用 Python 3.12 和独立虚拟环境。完整算例需要可求解相应规模的有效 Gurobi 许可。请在本机配置许可，原始数据和许可文件均不随仓库分发。
 
-## 查看代码
+## 非凸主模型 M 及其两种近似形式
+
+**M**（[`model_m.py`](../airrail/model_m.py)）是原始非凸航线网络设计模型，使用指数函数和二次约束刻画旅客选择行为。
+
+**MC** 和 **MR** 分别是 M 的保守近似和松弛近似。令 α 表示行程的市场份额，重构后的旅客选择约束左侧为 ln(α) − ln(1 − α)。两种近似都对第一项进行分段线性近似，对第二项使用一组线性不等式。
+
+| 近似形式 | 代码 | ln(α) | ln(1 − α) |
+| --- | --- | --- | --- |
+| **MC** 保守近似 | [`model_mc.py`](../airrail/model_mc.py) | 用相邻切线的交点构造分段线性上界 | 用割线构造下界 |
+| **MR** 松弛近似 | [`model_mr.py`](../airrail/model_mr.py) | 用割线插值构造分段线性下界 | 用切线外逼近构造上界 |
+
+由于第二项带负号，MC 抬高约束左侧的值，收紧旅客选择约束。MR 降低左侧的值，放松旅客选择约束。
+
+## 共用代码
 
 | 文件 | 用途 |
 | --- | --- |
-| [`model_m.py`](../airrail/model_m.py) | M 原始非凸模型，包含指数函数和二次客流约束 |
-| [`model_mc.py`](../airrail/model_mc.py) | MC 保守模型，用切线交点构造分段线性上估计，用割线构造下估计 |
-| [`model_mr.py`](../airrail/model_mr.py) | MR 松弛模型，采用割线插值和切线外逼近 |
-| [`model.py`](../airrail/model.py) | 三个模型共用的变量、网络约束和利润函数。`populate` 负责组装模型，`set_profit` 定义利润 |
+| [`model.py`](../airrail/model.py) | 主模型及两种近似共用的变量、网络约束和利润函数。`populate` 负责组装模型，`set_profit` 定义利润 |
 | [inputs.py](../airrail/inputs.py) | 读取原始文件，计算需求、票价、效用、成本，筛选中转行程 |
 | [solve.py](../airrail/solve.py) | 校验模型、调用 Gurobi、输出目标值、上界和求解间隙 |
 | [baseline.toml](../airrail/baseline.toml) | 原始脚本和输入的文件摘要、模型指纹、规模、求解参数 |
@@ -40,14 +50,14 @@ python -m airrail --data "DATA_DIR" --method m --check --verify-lp
 python -m airrail --data "DATA_DIR" --method m --threads 2 --seconds 60 --output runs/m.json --solution runs/m.sol
 ```
 
-| 参数 | 模型文件 | 默认时间限制 | 指纹 |
-| --- | --- | --- | --- |
-| `--method m` | [`model_m.py`](../airrail/model_m.py) | 18,000 秒 | `94ea0738` |
-| `--method mc` | [`model_mc.py`](../airrail/model_mc.py) | 未设置 | `14a5210a` |
-| `--method mr` | [`model_mr.py`](../airrail/model_mr.py) | 18,000 秒 | `dcfa9197` |
+| 参数 | 代码文件 | 指纹 |
+| --- | --- | --- |
+| `--method m` | [`model_m.py`](../airrail/model_m.py) | `94ea0738` |
+| `--method mc` | [`model_mc.py`](../airrail/model_mc.py) | `14a5210a` |
+| `--method mr` | [`model_mr.py`](../airrail/model_mr.py) | `dcfa9197` |
 
 完整算例未指定 `--threads` 时沿用原脚本的 64 线程。各脚本的需求取整顺序、效用参数、离散点设置均按各自版本保留。若要沿用原始求解设置，去掉 `--threads 2 --seconds 60`。
 
 **查看求解结果**　`source` 对应上表中的模型文件。`built` 表示只完成了建模检查。`optimal` 表示求解器在容差内判定最优。`time_limit` 表示达到时限，此时请同时查看 `incumbent`（当前可行解目标值）、`upper_bound`（上界）及 `relative_gap`（相对间隙）。有可行解时，`.sol` 文件保存各个变量的值。
 
-**核验范围**　三份模型的规模、指纹和 LP 导出文件均与模型文件一致。GitHub 自动测试使用虚拟数据。组内在本机设置 `AIRRAIL_DATA` 和 `AIRRAIL_SOURCE` 两个环境变量后，可以分别检查完整模型和原始脚本版本。详见[核验记录](validation.md)。
+**核验范围**　主模型和两种近似的规模、指纹和 LP 导出文件均与各自的原始脚本一致。GitHub 自动测试使用虚拟数据。组内在本机设置 `AIRRAIL_DATA` 和 `AIRRAIL_SOURCE` 两个环境变量后，可以分别检查完整模型和原始脚本版本。详见[核验记录](validation.md)。

@@ -20,21 +20,24 @@ The synthetic round trip uses the same model builder as the research instance. T
 
 **Gurobi license.** The small example fits a current size-limited Gurobi license. The bundled license in the 12.0.3 wheel has expired. The full 21-city optimization requires a valid Gurobi license covering the model size. Configure it locally. Keep license files, keys and original data outside the repository.
 
-## Choose a formulation
+## Nonconvex model M and its two approximations
 
-| Method | Model file | Formulation | Default time limit |
+**M** ([`model_m.py`](airrail/model_m.py), `--method m`) is the original nonconvex network design model. It represents multinomial logit passenger choice using exponential and quadratic constraints.
+
+**MC** and **MR** approximate the passenger choice constraint in M. For an itinerary with market share α, the reformulation separates the log odds into two terms, ln(α) − ln(1 − α). Both approximations use piecewise linear functions for the first term and linear inequalities for the second.
+
+| Approximation | Implementation | ln(α) | ln(1 − α) |
 | --- | --- | --- | --- |
-| `m` | [`model_m.py`](airrail/model_m.py) | Exponential and quadratic choice constraints | 18,000 s |
-| `mc` | [`model_mc.py`](airrail/model_mc.py) | Conservative piecewise linear model | No explicit limit |
-| `mr` | [`model_mr.py`](airrail/model_mr.py) | Relaxed piecewise linear model | 18,000 s |
+| **MC** · Conservative | [`model_mc.py`](airrail/model_mc.py) | Piecewise upper bound through tangent intersections | Secant lower bound |
+| **MR** · Relaxed | [`model_mr.py`](airrail/model_mr.py) | Piecewise lower bound by secant interpolation | Tangent upper bound (outer approximation) |
 
-Each model file implements `add_choice`. The three models share [network constraints and profit](airrail/model.py), [input preparation](airrail/inputs.py) and [Gurobi execution](airrail/solve.py). See the [model guide](docs/model.md) for the parameter settings.
+Because the second term is subtracted, MC raises the left-hand side of the choice constraint and MR lowers it. The [model guide](docs/model.md) lists the parameter settings. The implementations share [network constraints and profit](airrail/model.py), [input preparation](airrail/inputs.py) and [Gurobi execution](airrail/solve.py).
 
 ![Figure 6. Discretization of the choice functions.](docs/figure-6.png)
 
 ## Run the 21-city instance
 
-For the original model fingerprints, use a separate Python 3.12 environment with **Gurobi 12.0.3** and a valid license for that release. Install the [pinned reference requirements](requirements.txt). Replace `DATA_DIR` with the [private input directory](docs/model.md#input-files). After installation, the commands verify M, run a short M solve and solve MR with its default settings.
+For the original model fingerprints, use a separate Python 3.12 environment with **Gurobi 12.0.3** and a valid license for that release. Install the [pinned reference requirements](requirements.txt). Replace `DATA_DIR` with the [private input directory](docs/model.md#input-files). After installation, the commands verify M, run a short M solve and solve the relaxed approximation MR.
 
 ```bash
 python -m pip install -r requirements.txt

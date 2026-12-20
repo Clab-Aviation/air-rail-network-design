@@ -18,13 +18,15 @@ Supply one directory with these five original 21-city files. The program reads t
 
 ## Read the code
 
-Each model implements `add_choice` with the same arguments. Select a row to inspect the choice constraints. The two log terms use different approximation directions.
+M is the original nonconvex model. MC and MR approximate its passenger choice constraint in opposite directions. Each file implements `add_choice` with the same arguments.
 
-| Model | Implementation | Passenger choice |
+| Formulation | Implementation | Passenger choice |
 | --- | --- | --- |
-| M | [`model_m.py`](../airrail/model_m.py) | Exponential utility terms and quadratic flow bounds |
-| MC | [`model_mc.py`](../airrail/model_mc.py) | Tangent intersections for log share and secants for log remaining share |
-| MR | [`model_mr.py`](../airrail/model_mr.py) | Secant interpolation for log share and tangent outer approximation for log remaining share |
+| M · Nonconvex model | [`model_m.py`](../airrail/model_m.py) | Exponential utility terms and quadratic flow bounds |
+| MC · Conservative approximation | [`model_mc.py`](../airrail/model_mc.py) | A piecewise linear upper bound on ln(α) from tangent intersections and a secant lower bound on ln(1 − α) |
+| MR · Relaxed approximation | [`model_mr.py`](../airrail/model_mr.py) | A piecewise linear lower bound on ln(α) from secants and a tangent outer approximation of ln(1 − α) |
+
+Equation (40) uses ln(α) − ln(1 − α). Both approximations use interval selection variables for ln(α). The linear inequalities for ln(1 − α) require no additional binary variables. MR uses the tangent inequalities in Eq. (47). MC uses slopes between consecutive grid points.
 
 For shared constraints, start at `populate` in [model.py](../airrail/model.py). The labels below refer to the source code. Row names and variable order are preserved so that the LP exports can be compared directly.
 
