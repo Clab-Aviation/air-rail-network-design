@@ -1,34 +1,51 @@
-# Scenario and model reference
+# Model guide
 
-Start from [the synthetic case](../examples/demo.json). Use a consistent currency and a weekly time basis.
+[Home](../README.md) · [Validation](validation.md) · [中文说明](zh.md)
 
-| Field | Meaning |
+## Input files
+
+Supply one directory with these five original 21-city files. The program reads them directly. No intermediate conversion is needed.
+
+| File | Used for |
 | --- | --- |
-| `seats` | Seats per aircraft, in the same order as each cost vector |
-| `max_frequency`, `beta` | Integer flight bound and utility gain per weekly departure |
-| `levels` | Pairs of weekly transfer capacity and weekly fixed cost |
-| `legs` | Directed `arc`, binary `candidate` flag and per-departure `cost` vector |
-| `paths` | One focal airline product per ordered `od` with one or two ordered flight legs in `air` |
-| `candidate` on a path | Whether itinerary activation is a decision |
-| `demand`, `revenue` | Weekly market size before scaling and airline receipts per carried passenger |
-| `utility`, `outside` | Focal utility before frequency and a nonempty array of fixed competing utilities |
+| `23_data3.xlsx` | Itinerary endpoints, transfers, leg modes and candidate flags |
+| `candidate_flight.xlsx` | Candidate flight pairs, expanded in both directions |
+| `cities_GDP.xlsx` | Population and GDP for the demand calculation |
+| `城市编号映射.csv` | City-name to integer-ID mapping |
+| `od_path_link_dic.txt` | Ordered itinerary legs by OD and itinerary key |
 
-Rail legs enter the fare and travel time used to compute utility. They have no aircraft variables. For an air–rail path, list only its flight in `air` and retain the full trip endpoints in `od`. The converter excludes rail receipts from airline revenue.
+[inputs.py](../airrail/inputs.py) preserves the order of the input dictionaries. Key 1 denotes a candidate itinerary and key 2 an existing one. The reference instance contains 182 directed OD markets and 72 directed flight legs. The candidate workbook supplies the exclusion set used to classify existing flights.
 
-## Equation map
+## Read the code
 
-| Manuscript | Implementation |
+Start at `populate` in [model.py](../airrail/model.py). The labels below refer to the source code. Row names and variable order are preserved so that the LP exports can be compared directly.
+
+| Source block | Function |
 | --- | --- |
-| (1)–(8) | [model.build](../airrail/model.py) selects one service level at each active transfer airport, links candidate itineraries and flights, and marks markets covered |
-| (9)–(17) | Fleet balance by type, activation, minimum leg frequency and frequency bounds |
-| (18)–(19), (37)–(39) | [choice.offset and share_cap](../airrail/choice.py) or the native exponential formulation in [solve.gurobi](../airrail/solve.py) |
-| (23)–(24) | Per-leg load limits and profit coefficients in the shared model |
-| Section 5 | [choice.envelope](../airrail/choice.py) constructs tangent and secant bounds for both logarithms |
+| C10, C13–C15 | Transfer service selection and capacity. `transfer_paths` includes air connections with at least one candidate air leg. |
+| C11–C12 | Market activation |
+| C16–C17 | Each candidate leg bounds itinerary activation from above. The last candidate leg in source order gives the lower bound in `add_c17`. |
+| C18–C22 | Activation and frequency bounds, frequency by aircraft type, fleet balance |
+| C23–C25 | Minimum flight frequency along an itinerary, with a selector for each itinerary–leg incidence |
+| C26–C28 | Utility, outside options and choice limits in `add_choice`. MC and MR call [choice.py](../airrail/choice.py). |
+| C30 | Passenger load versus seats by aircraft type |
+| C9 | `set_profit` deducts transfer investments and flight operating costs from receipts on air legs. |
 
-Let `v` be the smallest frequency across the itinerary's flight legs. Set `d = utility + beta * v - logsumexp(outside)`. The MNL cap is `expit(d)`. In native Gurobi, impose `e = exp(d)` and `share * (1 + e) <= e`. Normalizing by the outside attraction avoids multiplying tiny exponentials by large passenger counts.
+The 21-city M build retains 36 transfer itineraries and 220 frequency selectors. Candidate paths without candidate air legs have no C17 row. The code keeps the naming differences between the three source files.
 
-The default MILP evaluates the cap at each possible positive integer frequency. At most one indicator is active per itinerary. The weighted sum of these indicators gives the frequency and their weighted share caps bound the passenger share. All indicators are zero when service is absent. This is exact for M under the bounded integer frequency assumption. More frequency levels increase model size.
+## Source-specific settings
 
-For MC and MR, split the logit into `log(a) - log(1-a)`. MC uses tangents for the first term and secants for the second. MR reverses the roles. Merge the breakpoints, invert the monotone piecewise linear function, then evaluate at each feasible frequency. The finite domain starts at 1e-6 and ends at 1−1e-6. Outside it, one-sided caps preserve the bound direction. This projection avoids the original interpolation binaries for every segment. Model sizes and timing differ from the manuscript.
+| Setting | M | MC | MR |
+| --- | --- | --- | --- |
+| Demand for unrounded base D | `round(3*D)` | `round(3*D)` | `3*round(D)` |
+| Rail utility multiplier | 0.35 | 0.45 | 0.35 |
+| Competing airline multiplier | 0.90 | 0.90 | 0.90 |
+| Candidate utility penalty | 30 | 40 | 10 |
+| Flow variable | Passengers | Share | Share |
+| Threads | 64 | 64 | 64 |
 
-The solver checks matrix residuals, integer decisions, path frequencies, share bounds, leg capacity and objective accounting. Revenue uses shares clipped to the selected method's cap after checking feasibility. The JSON records the numerical adjustment. An MR solution may exceed the exact MNL cap by design.
+The discrete formulations multiply shares by demand for both revenue and capacity. The original grids are implemented separately in `add_mc` and `add_mr`. The CLI accepts time and thread overrides. A change in optimization limits can change the incumbent at termination.
+
+## Output files
+
+`--output runs/case.json` saves the status, model dimensions and solution summary. `--solution runs/case.sol` saves named variable values if an incumbent exists. Use a distinct path per run. Exit code 2 indicates a command error or a solve with no incumbent. `--check` returns `built` after a successful structural check and skips optimization.

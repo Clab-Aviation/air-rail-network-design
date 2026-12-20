@@ -1,60 +1,47 @@
 # Air-Rail Integrated Flight Network Design
 
-**Clab · Research software**　|　[中文说明](docs/zh.md)　|　[Validation and differences from the manuscript](docs/validation.md)
+**Clab · Research software**　|　[中文说明](docs/zh.md)　|　[Model guide](docs/model.md)　|　[Model validation](docs/validation.md)
 
-Which flights should an airline operate when rail can compete with its routes and feed its airports? This repository solves the weekly network design problem in Sections 4–5 of *Air-Rail Integrated Flight Network Design*. It chooses flights, aircraft frequencies and transfer services to maximize airline revenue less operating and transfer costs.
+The airline selects flight legs, aircraft frequencies and transfer services to maximize weekly profit. The three Gurobi models preserve the formulations in the research group's Python scripts.
 
 ![Figure 2. Frequency links airline decisions to passenger utility, demand and capacity.](docs/figure-2.png)
 
-*Figure 2 from the authors’ manuscript. Passenger demand responds to the schedule, while seat capacity limits the passengers carried.*
+## Start with a small example
 
-## Run the example
-
-Use Python 3.12 or 3.13 in an isolated environment. From the repository root, run
+Use **Python 3.12** in a clean environment. The [requirements](requirements.txt) pin **Gurobi 12.0.3** and the data libraries. Run from the repository root.
 
 ```bash
 python -m pip install -r requirements.txt
-python -m airrail examples/demo.json --output runs/demo.json
+python -m airrail --demo --method m --output runs/demo.json
 python -m unittest discover -s tests -v
 ```
 
-The example is synthetic. It has four directed flight legs, two aircraft types and eight markets. D connects to B by rail. Expected weekly profit is **189,639.25** with level 2 transfer service at B. SciPy includes the HiGHS solver.
+The synthetic round trip uses the same model builder as the research instance. The M example returns a weekly profit of **5,036.61**. Try `--method mc` and `--method mr` for the discrete formulations.
 
-## Compare the models
+**Gurobi license.** The small example fits the size-limited license bundled with the pip distribution. The full 21-city optimization requires a valid Gurobi license covering the model size. Configure it locally. Keep license files, keys and original data outside the repository.
 
-| Method | Choice constraint | Interpretation |
-| --- | --- | --- |
-| `m` | Exact logit share cap at each integer frequency | Reference model for one focal itinerary per OD |
-| `mc` | Upper approximation of the inverse logit | Conservative feasible set |
-| `mr` | Lower approximation of the inverse logit | Relaxation. Check exact MNL before using its flows |
+## Choose a formulation
 
-```bash
-python -m airrail examples/demo.json --method mc --spacing slope --intervals 100
-python -m airrail.compare examples/demo.json --scales 1 1.5 2 2.5 3 --intervals 10 20 100
-```
+| Method | Group source | Formulation | Source time limit |
+| --- | --- | --- | --- |
+| `m` | `Nonconvex.py` | Exponential and quadratic choice constraints | 18,000 s |
+| `mc` | `MC.py` | MC piecewise model | No explicit limit |
+| `mr` | `MR_0315.py` | MR piecewise model | 18,000 s |
 
-The second command writes `runs/comparison.csv` with one reference solve and both spacing schemes per scale and interval count. `--seconds` sets a per-solve limit. `--gap` sets the relative MIP tolerance (default 0.0001). A solver gap measures uncertainty within a formulation. The difference between MC and M measures approximation error when both are solved to optimality.
+Read [network constraints and profit](airrail/model.py), [MC and MR constraints](airrail/choice.py), [input preparation](airrail/inputs.py) and [Gurobi execution](airrail/solve.py). The source scripts use different parameter settings. See the [model guide](docs/model.md) before comparing results.
 
-![Figure 6. Uniform spacing and equal increments in the log function.](docs/figure-6.png)
+![Figure 6. Discretization of the choice functions.](docs/figure-6.png)
 
-*Figure 6 from the manuscript. Use `uniform` for equal share intervals or `slope` for equal log increments.*
+## Run the 21-city instance
 
-### Gurobi
-
-With a valid license, install the tested version and run
+Replace `DATA_DIR` with the [private input directory](docs/model.md#input-files). The first command builds and verifies M. The second runs a short solve with explicit limits. The third uses the source settings for MR.
 
 ```bash
-python -m pip install gurobipy==12.0.3
-python -m airrail examples/demo.json --backend native --method m
-python -m airrail examples/demo.json --backend gurobi --method mr
+python -m airrail --data "DATA_DIR" --method m --check --verify-lp
+python -m airrail --data "DATA_DIR" --method m --threads 2 --seconds 60 --output runs/m.json --solution runs/m.sol
+python -m airrail --data "DATA_DIR" --method mr --output runs/mr.json
 ```
 
-`native` builds exponential and quadratic constraints for M. `gurobi` solves the same integer-frequency MILP as `highs`. Set the environment variable `TEST_GUROBI=1` to include the optional cross-solver test.
+Every full build checks the input digests, model dimensions and Gurobi fingerprint before optimization. `--verify-lp` also compares the exported formulation against the source snapshot. For solver results, read `status`, `incumbent`, `upper_bound` and `relative_gap` together. A time-limited run may have a feasible solution without a proof of optimality.
 
-### Read the output
-
-The CLI prints a summary. Use `--output` for the complete JSON. Inspect `status`, `upper_bound` and `relative_gap` before interpreting profit. A time-limited incumbent has status `limit`. If none exists, `solution` is null and the command exits with code 2. The solution lists weekly flights by aircraft type, service levels, itinerary frequencies, carried passengers, the exact MNL cap and a revenue/cost breakdown.
-
-[Input format and equation map](docs/model.md) · [CD data conversion and checks](docs/validation.md)
-
-This research version covers the single focal itinerary formulation. The two-candidate extension and the policy experiments in Section 7 are outside this implementation. The manuscript, commercial input tables, solver license and generated scenarios are excluded. Confirm redistribution rights before making the repository public.
+The [validation record](docs/validation.md) describes the three source comparisons and how to repeat them. Only the synthetic examples run on GitHub Actions.

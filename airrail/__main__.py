@@ -1,59 +1,70 @@
-"""Solve a weekly flight network design scenario."""
+"""Command-line interface for the three Gurobi formulations."""
 
 import argparse
 import json
+import math
 from pathlib import Path
 
-from .solve import solve
+import gurobipy as gp
+
+from .solve import BASELINE, run
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("case", type=Path)
-    p.add_argument("--method", choices=["m", "mc", "mr"], default="m")
-    p.add_argument("--backend", choices=["highs", "gurobi", "native"], default="highs")
-    p.add_argument("--spacing", choices=["uniform", "slope"], default="slope")
-    p.add_argument("--intervals", type=int, default=20)
-    p.add_argument("--scale", type=float, default=1)
-    p.add_argument("--seconds", type=float, default=60)
-    p.add_argument("--gap", type=float, default=1e-4)
-    p.add_argument(
-        "--legacy",
+    parser = argparse.ArgumentParser(description=__doc__)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument(
+        "--demo", action="store_true", help="Synthetic two-city round trip"
+    )
+    group.add_argument(
+        "--data", type=Path, help="Directory with the original 21-city input files"
+    )
+    parser.add_argument("--method", choices=BASELINE["models"], default="m")
+    parser.add_argument(
+        "--check", action="store_true", help="Build and check without optimizing"
+    )
+    parser.add_argument(
+        "--verify-lp",
         action="store_true",
-        help="Use historical C17 and transfer incidence",
+        help="Also compare the LP digest with the source export",
     )
-    p.add_argument("--output", type=Path)
-    opts = vars(p.parse_args())
-    case = opts.pop("case")
-    out = opts.pop("output")
-    if out and out.resolve() == case.resolve():
-        p.error("Output must differ from input")
+    parser.add_argument("--threads", type=int)
+    parser.add_argument("--seconds", type=float)
+    parser.add_argument("--output", type=Path, help="Local JSON summary")
+    parser.add_argument(
+        "--solution", type=Path, help="Write Gurobi variable values to a .sol file"
+    )
+    args = parser.parse_args()
+    if args.seconds is not None and (
+        args.seconds <= 0 or not math.isfinite(args.seconds)
+    ):
+        parser.error("--seconds must be positive and finite")
+    if args.threads is not None and args.threads < 1:
+        parser.error("--threads must be positive")
+    if args.check and (args.solution or args.seconds or args.threads):
+        parser.error("--check only builds the model. Omit solve options.")
+    if args.solution and args.solution.suffix != ".sol":
+        parser.error("--solution requires a .sol filename")
+    if args.output and args.output.suffix != ".json":
+        parser.error("--output requires a .json filename")
     try:
-        result = solve(json.loads(case.read_text(encoding="utf-8-sig")), **opts)
-    except (ValueError, KeyError, TypeError, OSError, ImportError) as exc:
-        p.error(str(exc))
-    except Exception as exc:
-        if type(exc).__name__ == "GurobiError":
-            p.error(f"{exc}. Check the Gurobi license or select --backend highs.")
-        raise
-    if out:
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(
-            json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf8"
+        report = run(
+            args.method,
+            args.data,
+            check=args.check,
+            verify_lp=args.verify_lp,
+            seconds=args.seconds,
+            threads=args.threads,
+            solution=args.solution,
         )
-    sol = result["solution"]
-    print(
-        json.dumps(
-            dict(
-                status=result["status"],
-                profit=sol["profit"] if sol else None,
-                upper_bound=result["upper_bound"],
-                relative_gap=result["relative_gap"],
-            ),
-            allow_nan=False,
-        )
-    )
-    return 0 if sol and result["status"] in ("optimal", "limit") else 2
+        summary = json.dumps(report, indent=2, allow_nan=False)
+        print(summary)
+        if args.output:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(summary + "\n", encoding="utf-8")
+    except (OSError, ValueError, gp.GurobiError) as exc:
+        parser.error(str(exc))
+    return 0 if args.check or report["solutions"] else 2
 
 
 if __name__ == "__main__":

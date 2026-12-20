@@ -1,99 +1,90 @@
-"""Run with python -m unittest discover -s tests."""
+"""Small tests run on GitHub. Set AIRRAIL_DATA to test the private instance locally."""
 
-import json
+import math
 import os
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
 
-import numpy as np
+import gurobipy as gp
+from gurobipy import GRB
 
-from airrail.choice import share_cap
-from airrail.model import build
-from airrail.solve import solve
-
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "demo.json"
+from airrail.inputs import transfer_paths
+from airrail.model import add_c17
+from airrail.solve import BASELINE, outcome, run, verify_files
 
 
-class Tests(unittest.TestCase):
-    def setUp(self):
-        self.data = json.loads(EXAMPLE.read_text())
+class NetworkTests(unittest.TestCase):
+    def test_c17_uses_final_candidate_leg(self):
+        with gp.Env(empty=True) as env:
+            env.setParam("OutputFlag", 0)
+            env.start()
+            with gp.Model(env=env) as model:
+                legs = [(1, 2), (2, 3)]
+                x = model.addVars(legs, vtype=GRB.BINARY)
+                y = model.addVars([(1, 3, 1)], vtype=GRB.BINARY)
+                add_c17(model, {(1, 3): {1: legs}}, x, y)
+                model.update()
+                self.assertEqual(model.NumConstrs, 1)
+                row = model.getConstrs()[0]
+                self.assertEqual(row.Sense, GRB.GREATER_EQUAL)
+                self.assertEqual(row.RHS, 0)
+                self.assertEqual(model.getCoeff(row, x[1, 2]), 0)
+                self.assertEqual(model.getCoeff(row, x[2, 3]), -1)
+                self.assertEqual(model.getCoeff(row, y[1, 3, 1]), 1)
 
-    def test_envelopes(self):
-        u = np.linspace(-25, 25, 5001)
-        exact = share_cap(u)
-        for grid in ("uniform", "slope"):
-            for n in (2, 10, 20, 50, 100):
-                conservative = share_cap(u, "mc", n, grid)
-                relaxed = share_cap(u, "mr", n, grid)
-                self.assertTrue(np.all(conservative <= exact + 1e-10))
-                self.assertTrue(np.all(relaxed >= exact - 1e-10))
+    def test_transfer_scope(self):
+        routes = {(1, 3): {1: [(1, 2), (2, 3)]}, (4, 3): {1: [(4, 2), (2, 3)]}}
+        hubs = transfer_paths({2}, {(1, 2)}, routes, {(1, 2), (2, 3), (4, 2)})
+        self.assertEqual(hubs, {2: {(1, 3): {1}}})
 
-    def test_profit_and_bounds(self):
-        results = [solve(self.data, m, gap=0) for m in ("mc", "m", "mr")]
-        self.assertTrue(all(r["status"] == "optimal" for r in results))
-        lower, m, upper = [r["solution"]["profit"] for r in results]
-        self.assertLessEqual(lower, m)
-        self.assertLessEqual(m, upper)
-        self.assertAlmostEqual(m, 189639.247834, places=4)
-        sol = results[1]["solution"]
-        self.assertEqual(sol["services"], {"B": 2})
-        self.assertAlmostEqual(
-            sol["profit"], sol["revenue"] - sol["flight_cost"] - sol["transfer_cost"]
+    def test_time_limit(self):
+        m = SimpleNamespace(Status=GRB.TIME_LIMIT, Runtime=2, SolCount=0, ObjBound=200)
+        self.assertIsNone(outcome(m)["incumbent"])
+        m.SolCount, m.ObjVal, m.MIPGap = 1, 160, 0.25
+        result = outcome(m)
+        self.assertEqual(result["status"], "time_limit")
+        self.assertEqual(result["incumbent"], 160)
+        self.assertEqual(result["upper_bound"], 200)
+
+    def test_round_trip(self):
+        # One flight each way. Compute the outside-option share directly.
+        cap = math.exp(-1 + 0.015) / (
+            math.exp(-1 + 0.015) + math.exp(-0.35) + math.exp(-0.90)
         )
-        for flight in sol["flights"]:
-            self.assertLessEqual(
-                flight["passengers"],
-                np.dot(flight["by_type"], self.data["seats"]) + 1e-6,
-            )
+        result = run("m")
+        self.assertEqual(result["status"], "optimal")
+        self.assertAlmostEqual(
+            result["incumbent"], 2 * (120 * 100 * cap - 500), delta=0.05
+        )
+        self.assertEqual(result["counts"]["NumGenConstrs"], 2)
+        self.assertEqual(result["counts"]["NumQConstrs"], 2)
 
-    def test_two_candidate_legs(self):
-        # Only B-C can profitably operate. A-B must not be forced on by B-C.
-        for leg in self.data["legs"][:2]:
-            leg.update(candidate=True, cost=[1e7, 2e7])
-        sol = solve(self.data)["solution"]
-        self.assertEqual(sol["paths"][4]["frequency"], 0)
-        self.assertGreater(sol["paths"][2]["frequency"], 0)
-        self.assertEqual(sol["services"], {})
-        legacy = solve(self.data, legacy=True)["solution"]
-        self.assertLess(legacy["profit"], sol["profit"])
+    def test_discrete_models(self):
+        for method in ("mc", "mr"):
+            with self.subTest(method=method):
+                result = run(method)
+                self.assertEqual(result["status"], "optimal")
+                self.assertGreater(result["incumbent"], 0)
+                self.assertEqual(result["counts"]["NumQConstrs"], 0)
 
-    def test_no_service(self):
-        for leg in self.data["legs"]:
-            leg.update(cost=[1e8, 2e8])
-        for method in ("mc", "m", "mr"):
-            sol = solve(self.data, method)["solution"]
-            self.assertAlmostEqual(sol["profit"], 0)
-            self.assertTrue(all(p["passengers"] == 0 for p in sol["paths"]))
 
-    def test_invalid_input(self):
-        with self.assertRaises(ValueError):
-            build(self.data, scale=0)
-        self.data["paths"][0]["air"] = [["A", "Z"]]
-        with self.assertRaises(ValueError):
-            build(self.data)
+@unittest.skipUnless(os.environ.get("AIRRAIL_DATA"), "Private CD inputs required")
+class ReferenceTests(unittest.TestCase):
+    def test_full_formulations(self):
+        for method in BASELINE["models"]:
+            with self.subTest(method=method):
+                report = run(
+                    method, Path(os.environ["AIRRAIL_DATA"]), check=True, verify_lp=True
+                )
+                self.assertTrue(report["matches_reference"])
 
-    def test_no_incumbent(self):
-        with patch(
-            "airrail.solve.highs", return_value=("limit", None, None, "stopped")
-        ):
-            result = solve(self.data)
-            self.assertIsNone(result["solution"])
-            self.assertIsNone(result["relative_gap"])
-
-    @unittest.skipUnless(
-        os.getenv("TEST_GUROBI") == "1", "Set TEST_GUROBI=1 with a valid license"
-    )
-    def test_gurobi(self):
-        for backend, method in [
-            ("native", "m"),
-            ("gurobi", "m"),
-            ("gurobi", "mc"),
-            ("gurobi", "mr"),
-        ]:
-            a = solve(self.data, method, backend, gap=0)
-            b = solve(self.data, method, gap=0)
-            self.assertEqual(a["status"], "optimal")
-            self.assertAlmostEqual(
-                a["solution"]["profit"], b["solution"]["profit"], delta=0.02
-            )
+    @unittest.skipUnless(os.environ.get("AIRRAIL_SOURCE"), "Original scripts required")
+    def test_server_scripts(self):
+        verify_files(
+            Path(os.environ["AIRRAIL_SOURCE"]),
+            {
+                entry["source"]: entry["source_sha256"]
+                for entry in BASELINE["models"].values()
+            },
+        )

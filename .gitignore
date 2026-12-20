@@ -12,7 +12,13 @@ __pycache__/
 *.txt
 !requirements*.txt
 *.json
-!examples/demo.json
+*.sol
+*.prm
+*.jsonl
+*.ipynb
+*.gz
+*.zip
+*.pdf
 data/
 runs/
 private/

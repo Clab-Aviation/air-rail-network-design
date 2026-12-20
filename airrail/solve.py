@@ -1,204 +1,135 @@
-"""Solver adapters and independent primal checks."""
+"""Verify the source formulation before running Gurobi."""
 
+import hashlib
 import math
+import tomllib
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-import numpy as np
-from scipy.optimize import Bounds, LinearConstraint, milp
-from scipy.special import expit
+import gurobipy as gp
+from gurobipy import GRB
 
-from .choice import offset, share_cap
-from .model import build
+from .demo import round_trip
+from .inputs import load_network
+from .model import populate
+
+BASELINE = tomllib.loads(Path(__file__).with_name("baseline.toml").read_text("utf-8"))
+FIELDS = ("NumVars", "NumBinVars", "NumConstrs", "NumQConstrs", "NumGenConstrs")
 
 
-def highs(m, seconds, gap):
-    result = milp(
-        -np.array(m.profit),
-        integrality=m.integer,
-        bounds=Bounds(0, m.upper),
-        constraints=LinearConstraint(m.matrix(), m.low, m.high),
-        options={"time_limit": seconds, "mip_rel_gap": gap},
+def verify_files(root, digests):
+    for name, expected in digests.items():
+        f = root / name
+        if not f.is_file():
+            raise FileNotFoundError(f"Missing reference input: {name}")
+        with f.open("rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        if actual != expected:
+            raise ValueError(f"File differs from the reference snapshot: {name}")
+
+
+def inspect_model(model, ref):
+    counts = {key: getattr(model, key) for key in FIELDS}
+    fingerprint = f"{model.Fingerprint & 0xFFFFFFFF:08x}"
+    report = dict(counts=counts, fingerprint=fingerprint)
+    if ref is not None:
+        if list(counts.values()) != ref["counts"] or fingerprint != ref["fingerprint"]:
+            raise ValueError(
+                f"Model mismatch before optimization: {report}. Check the reference environment."
+            )
+        report.update(source=ref["source"], matches_reference=True)
+    return report
+
+
+def verify_export(model, ref):
+    """Compare complete row and column exports, normalizing only line endings."""
+    with TemporaryDirectory() as tmp:
+        target = Path(tmp) / "network.lp"
+        model.write(str(target))
+        digest = hashlib.sha256(target.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    if digest != ref["lp_sha256"]:
+        raise ValueError(
+            "LP export differs from the reference. Check Gurobi version and platform."
+        )
+    return digest
+
+
+def finite(value):
+    return value if math.isfinite(value) and abs(value) < GRB.INFINITY else None
+
+
+def outcome(model):
+    status = {
+        GRB.OPTIMAL: "optimal",
+        GRB.TIME_LIMIT: "time_limit",
+        GRB.INFEASIBLE: "infeasible",
+        GRB.UNBOUNDED: "unbounded",
+        GRB.INF_OR_UNBD: "infeasible_or_unbounded",
+    }.get(model.Status, "stopped")
+    result = dict(
+        status=status,
+        status_code=model.Status,
+        solutions=model.SolCount,
+        runtime_seconds=model.Runtime,
+        incumbent=None,
+        relative_gap=None,
+        upper_bound=None,
     )
-    status = {0: "optimal", 1: "limit", 2: "infeasible", 3: "unbounded"}.get(
-        result.status, "error"
-    )
-    bound = getattr(result, "mip_dual_bound", None)
-    return status, result.x, -bound if bound is not None else None, result.message
+    try:
+        result["upper_bound"] = finite(model.ObjBound)
+    except (gp.GurobiError, AttributeError):
+        pass  # No bound is available for some early termination states.
+    if model.SolCount:
+        result.update(incumbent=model.ObjVal, relative_gap=finite(model.MIPGap))
+    return result
 
 
-def gurobi(m, seconds, gap):
-    import gurobipy as gp
-
+def run(
+    method,
+    root=None,
+    *,
+    check=False,
+    verify_lp=False,
+    seconds=None,
+    threads=None,
+    solution=None,
+):
+    """Use the two-city example if root is None, otherwise verify the private instance."""
+    defaults = BASELINE["models"][method]
+    if root is None:
+        if verify_lp:
+            raise ValueError("LP comparison requires the 21-city inputs.")
+        data = round_trip()
+    else:
+        verify_files(root, BASELINE["inputs"])
+        data = load_network(root, method)
+    name = "non-convex-model" if method == "m" else "MR_piecewise_linear"
     with gp.Env(empty=True) as env:
         env.setParam("OutputFlag", 0)
         env.start()
-        with gp.Model("airrail", env=env) as model:
-            model.Params.Threads = 2
-            model.Params.TimeLimit = seconds
-            model.Params.MIPGap = gap
-            model.Params.NonConvex = 2
-            model.Params.FeasibilityTol = 1e-9
-            model.Params.IntFeasTol = 1e-9
-            model.Params.FuncNonlinear = 1
-            variables = model.addMVar(
-                len(m.names),
-                ub=m.upper,
-                vtype=np.where(m.integer, "I", "C"),
-                name=m.names,
+        with gp.Model(name, env=env) as model:
+            populate(model, data, method)
+            report = inspect_model(model, defaults if root is not None else None)
+            report.update(
+                method=method,
+                instance="demo" if root is None else "CD",
+                gurobi=gp.gurobi.version(),
             )
-            model.setObjective(np.array(m.profit) @ variables, gp.GRB.MAXIMIZE)
-            a = m.matrix().tocsr()
-            lo, hi = np.array(m.low), np.array(m.high)
-            for mask, sense, rhs in [
-                (lo == hi, "=", lo),
-                ((lo != hi) & np.isfinite(lo), ">", lo),
-                ((lo != hi) & np.isfinite(hi), "<", hi),
-            ]:
-                if mask.any():
-                    model.addMConstr(a[mask], variables, sense, rhs[mask])
-            for t, (v, share, base, beta, limit) in enumerate(m.nonlinear):
-                # Divide the logit denominator by the outside attraction for scaling.
-                u = model.addVar(lb=base, ub=base + beta * limit, name=f"utility_{t}")
-                e = model.addVar(
-                    lb=math.exp(base), ub=math.exp(base + beta * limit), name=f"exp_{t}"
-                )
-                model.addConstr(u == base + beta * variables[v].item())
-                model.addGenConstrExp(u, e)
-                model.addQConstr(variables[share].item() * (1 + e) <= e)
+            if verify_lp:
+                report["lp_sha256"] = verify_export(model, defaults)
+            if check:
+                return dict(report, status="built")
+            if seconds is None:
+                seconds = defaults.get("seconds") if root is not None else 30
+            if threads is None:
+                threads = defaults["threads"] if root is not None else 1
+            model.Params.Threads = threads
+            if seconds is not None:
+                model.Params.TimeLimit = seconds
+            report.update(threads=threads, time_limit=seconds)
             model.optimize()
-            status = {
-                2: "optimal",
-                3: "infeasible",
-                4: "infeasible_or_unbounded",
-                5: "unbounded",
-                9: "limit",
-            }.get(model.Status, "stopped")
-            return (
-                status,
-                variables.X if model.SolCount else None,
-                model.ObjBound,
-                f"Gurobi status {model.Status}",
-            )
-
-
-def check_solution(m, data, x, method, intervals, spacing):
-    """Reject invalid incumbents even when a backend hits its time limit."""
-    rows = m.matrix() @ x
-    err = max(
-        np.max(rows - m.high),
-        np.max(m.low - rows),
-        np.max(-x),
-        np.max(x - m.upper),
-        np.max(np.abs(x - np.rint(x)) * m.integer),
-    )
-    flights = {a: [int(round(x[f])) for f in fleet] for a, fleet in m.fleet.items()}
-    paths = []
-    revenue = 0
-    correction = 0
-    loads = dict.fromkeys(flights, 0.0)
-    for p, (v, s, q) in zip(data["paths"], m.details):
-        freq = min(sum(flights[tuple(a)]) for a in p["air"])
-        delta = offset(p) + data["beta"] * freq
-        cap = share_cap(delta, method, intervals, spacing) if freq else 0
-        err = max(err, abs(x[v] - freq), x[s] - cap)
-        # A tiny numerical excess in share can imply material revenue at high demand.
-        share = float(np.clip(x[s], 0, cap))
-        pax = share * q
-        correction += (x[s] - share) * q * p["revenue"]
-        revenue += pax * p["revenue"]
-        for a in p["air"]:
-            loads[tuple(a)] += pax
-        paths.append(
-            dict(
-                od=p["od"],
-                frequency=freq,
-                passengers=pax,
-                share=share,
-                mnl_cap=float(expit(delta)) if freq else 0.0,
-            )
-        )
-    for a, load in loads.items():
-        err = max(err, load - np.dot(flights[a], data["seats"]))
-    investments = {
-        node: k + 1
-        for node, levels in m.service.items()
-        for k, z in enumerate(levels)
-        if x[z] > 0.5
-    }
-    flight_cost = sum(
-        np.dot(flights[tuple(leg["arc"])], leg["cost"]) for leg in data["legs"]
-    )
-    hub_cost = sum(data["levels"][k - 1][1] for k in investments.values())
-    profit = float(revenue - flight_cost - hub_cost)
-    if (
-        not np.isfinite(x).all()
-        or err > 1e-4
-        or not math.isclose(
-            profit + correction, float(x @ m.profit), rel_tol=1e-6, abs_tol=0.02
-        )
-    ):
-        raise RuntimeError(f"Incumbent failed validation (max violation {err:.3g})")
-    return dict(
-        profit=profit,
-        share_roundoff_adjustment=float(correction),
-        revenue=float(revenue),
-        flight_cost=float(flight_cost),
-        transfer_cost=hub_cost,
-        services=investments,
-        flights=[
-            dict(arc=a, by_type=f, passengers=loads[a]) for a, f in flights.items()
-        ],
-        paths=paths,
-        max_violation=float(err),
-    )
-
-
-def solve(
-    data,
-    method="m",
-    backend="highs",
-    scale=1.0,
-    intervals=20,
-    spacing="slope",
-    seconds=60,
-    gap=1e-4,
-    legacy=False,
-):
-    if (
-        backend not in ("highs", "gurobi", "native")
-        or not math.isfinite(seconds)
-        or seconds <= 0
-        or not 0 <= gap < 1
-    ):
-        raise ValueError("Invalid backend, time limit or relative gap")
-    m = build(data, method, scale, intervals, spacing, backend == "native", legacy)
-    run = highs if backend == "highs" else gurobi
-    status, x, bound, message = run(m, seconds, gap)
-    bound = (
-        float(bound)
-        if bound is not None and math.isfinite(bound) and abs(bound) < 1e99
-        else None
-    )
-    result = dict(
-        status=status,
-        message=message,
-        backend=backend,
-        legacy=legacy,
-        method=method,
-        scale=scale,
-        intervals=intervals,
-        spacing=spacing,
-        seconds=seconds,
-        target_gap=gap,
-        upper_bound=bound,
-        solution=None,
-        relative_gap=None,
-    )
-    if x is not None:
-        sol = result["solution"] = check_solution(
-            m, data, x, method, intervals, spacing
-        )
-        if bound is not None:
-            result["relative_gap"] = max(0, bound - sol["profit"]) / max(
-                1e-10, abs(sol["profit"])
-            )
-    return result
+            report.update(outcome(model))
+            if model.SolCount and solution:
+                solution.parent.mkdir(parents=True, exist_ok=True)
+                model.write(str(solution))
+            return report

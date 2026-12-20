@@ -1,30 +1,48 @@
 # 空铁联运航线网络设计
 
-从仓库根目录运行以下命令。建议使用 Python 3.12 或 3.13。默认的 HiGHS 随 SciPy 安装，无需商业许可证。
+[项目主页](../README.md) · [模型说明](model.md) · [模型核验](validation.md)
+
+本仓库以课题组服务器上的三份 Python 脚本为基准，只使用 **Gurobi 12.0.3**。建议使用 Python 3.12 和独立虚拟环境。完整算例需要可求解相应规模的有效 Gurobi 许可。请在本机配置许可，原始数据和许可文件均不随仓库分发。
+
+## 查看代码
+
+| 文件 | 用途 |
+| --- | --- |
+| [model.py](../airrail/model.py) | 从 `populate` 查看变量和网络约束，`add_c17` 保留服务器的末段下界，`set_profit` 定义利润 |
+| [choice.py](../airrail/choice.py) | MC 和 MR 的离散点、权重、分段线性约束 |
+| [inputs.py](../airrail/inputs.py) | 读取原始文件，计算需求、票价、效用、成本，筛选中转行程 |
+| [solve.py](../airrail/solve.py) | 校验模型、调用 Gurobi、输出目标值、上界和求解间隙 |
+| [baseline.toml](../airrail/baseline.toml) | 原始脚本和输入的文件摘要、模型指纹、规模、求解参数 |
+| [demo.py](../airrail/demo.py) | 双向直飞的虚拟算例，无需课题组数据 |
+| [test_solver.py](../tests/test_solver.py) | C17、中转范围、示例求解、时限状态及完整模型核验 |
+
+## 先运行示例
+
+在仓库根目录执行以下命令。主模型的示例利润约为 **5,036.61**。
 
 ```bash
 python -m pip install -r requirements.txt
-python -m airrail examples/demo.json --output runs/demo.json
+python -m airrail --demo --method m
 python -m unittest discover -s tests -v
 ```
 
-合成算例包含四条有向航段、两种机型和八个市场。预期周利润为 **189,639.25**，机场 B 开通第二级中转服务。完整结果保存在 `runs/demo.json`，包括分机型班次、各行程客流、收入和成本。
+## 运行课题组算例
 
-## 如何选择求解方法
-
-- `--method m` 在整数班次上计算精确 MNL 份额上限。使用 `--backend native` 可调用 Gurobi 的指数和二次约束。
-- `--method mc` 给出保守近似。其可行解满足原始 MNL 上限。
-- `--method mr` 给出松弛近似。其最优值可用于估计上界，客流可能超过真实 MNL 份额。
-- `--spacing uniform` 和 `--spacing slope` 对应论文图 6 的两种划分。可以用 `--intervals` 指定区间数。
+将 `DATA_DIR` 替换为存放 `23_data3.xlsx`、`candidate_flight.xlsx`、`cities_GDP.xlsx`、`城市编号映射.csv` 和 `od_path_link_dic.txt` 的目录。程序直接读取服务器原始格式。核验命令只建模，第二条命令进行 60 秒试跑。
 
 ```bash
-python -m airrail.compare examples/demo.json --scales 1 1.5 2 2.5 3 --intervals 10 20 100
+python -m airrail --data "DATA_DIR" --method m --check --verify-lp
+python -m airrail --data "DATA_DIR" --method m --threads 2 --seconds 60 --output runs/m.json --solution runs/m.sol
 ```
 
-批量结果保存在 `runs/comparison.csv`。先看求解状态和相对间隙。出现 `limit` 表示达到求解限制，有可行解时可查看其利润，不能直接认定达到最优。没有可行解时程序返回退出码 2。
+| 参数 | 对应服务器脚本 | 默认时间限制 | 指纹 |
+| --- | --- | --- | --- |
+| `--method m` | `Nonconvex.py` | 18,000 秒 | `94ea0738` |
+| `--method mc` | `MC.py` | 未设置 | `14a5210a` |
+| `--method mr` | `MR_0315.py` | 18,000 秒 | `dcfa9197` |
 
-## 使用课题组数据
+完整算例未指定 `--threads` 时沿用原脚本的 64 线程。各脚本的需求取整顺序、效用参数、离散点设置均按各自版本保留。若要沿用原始求解设置，去掉 `--threads 2 --seconds 60`。
 
-[数据转换与复核记录](validation.md)列出所需的五个文件和复现命令。原始表格、论文全文、求解器许可证和生成的实验数据均不随仓库分发。当前实现假定每个市场只有一个由本公司决定班次的行程，其余选项效用固定。
+**查看求解结果**　`built` 表示只完成了建模检查。`optimal` 表示求解器在容差内判定最优。`time_limit` 表示达到时限，此时请同时查看 `incumbent`（当前可行解目标值）、`upper_bound`（上界）及 `relative_gap`（相对间隙）。有可行解时，`.sol` 文件保存各个变量的值。
 
-默认规则按论文公式（6）处理包含两个候选航段的行程，并将所有候选空空中转行程计入中转服务。用 `--legacy` 可对照原脚本的航段联动和中转统计口径。两种口径结果有明显差异，引用时请同时注明参数和口径。旧口径在需求倍数 3 时与论文表 1 相差约 0.026%，原因尚未完全核实。
+**核验范围**　三份模型的规模、指纹和 LP 导出文件均与对应服务器脚本一致。GitHub 自动测试使用虚拟数据。组内在本机设置 `AIRRAIL_DATA` 和 `AIRRAIL_SOURCE` 两个环境变量后，可以分别检查完整模型和原始脚本版本。详见[核验记录](validation.md)。

@@ -1,0 +1,33 @@
+# Original input and source digests, recorded before refactoring.
+[inputs]
+"23_data3.xlsx" = "963476c84dcb03d222e1945fb6eeb8b55e9fd9ae670ef5f9635589a339dd9ca9"
+"candidate_flight.xlsx" = "87073bf3ce064303960069aa6c5040bd2d023b2c66adeabee0f8eb5969bd5565"
+"cities_GDP.xlsx" = "24c2967d8c74b5bdead7a435a476d8e1b6f36be5df74e5499945667bbdd5a2f4"
+"od_path_link_dic.txt" = "e546fdc3ff76002dfc82c2bbf616f51495ed66fb4d27d067625f1a1a30209617"
+"城市编号映射.csv" = "587d80cdd925bf855c9704d3ba3f70a9a87447cabfa6feeee87a42a83e476e7f"
+
+[models.m]
+counts = [1504, 560, 1916, 182, 182]
+fingerprint = "94ea0738"
+source = "Nonconvex.py"
+source_sha256 = "318dbeaacbd487096792dfad870b2fa13af182509665e0ff53186eedceeb86b6"
+lp_sha256 = "780f4be2b9ec13e8170252fab57f880e3d2e3b8b884da8658143429d43a5c8eb"
+threads = 64
+seconds = 18000
+
+[models.mc]
+counts = [92686, 36960, 75626, 0, 0]
+fingerprint = "14a5210a"
+source = "MC.py"
+source_sha256 = "27164866f2f02a51cca13e837aeb7f4725225e6c127721dd2464ced17cef0ff3"
+lp_sha256 = "43adfeebb996d36804e1bc1b9be76e56a1b426b50f87c8d141ec860ba71a92d0"
+threads = 64
+
+[models.mr]
+counts = [56468, 18760, 57790, 0, 0]
+fingerprint = "dcfa9197"
+source = "MR_0315.py"
+source_sha256 = "d7e1caef1c3e519e5f4efdfd2b7aad1d0a749280a25f202cf0ce44bc740cd372"
+lp_sha256 = "4ff1de8b48c18bc6d5d3e759d84058c69cf2161b96770da6174c09745ecc65db"
+threads = 64
+seconds = 18000
