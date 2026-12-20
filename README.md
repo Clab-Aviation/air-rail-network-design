@@ -22,19 +22,19 @@ The synthetic round trip uses the same model builder as the research instance. T
 
 ## Choose a formulation
 
-| Method | Group source | Formulation | Source time limit |
+| Method | Model file | Formulation | Default time limit |
 | --- | --- | --- | --- |
-| `m` | `Nonconvex.py` | Exponential and quadratic choice constraints | 18,000 s |
-| `mc` | `MC.py` | MC piecewise model | No explicit limit |
-| `mr` | `MR_0315.py` | MR piecewise model | 18,000 s |
+| `m` | [`model_m.py`](airrail/model_m.py) | Exponential and quadratic choice constraints | 18,000 s |
+| `mc` | [`model_mc.py`](airrail/model_mc.py) | Conservative piecewise linear model | No explicit limit |
+| `mr` | [`model_mr.py`](airrail/model_mr.py) | Relaxed piecewise linear model | 18,000 s |
 
-Read [network constraints and profit](airrail/model.py), [MC and MR constraints](airrail/choice.py), [input preparation](airrail/inputs.py) and [Gurobi execution](airrail/solve.py). The source scripts use different parameter settings. See the [model guide](docs/model.md) before comparing results.
+Each model file implements `add_choice`. The three models share [network constraints and profit](airrail/model.py), [input preparation](airrail/inputs.py) and [Gurobi execution](airrail/solve.py). See the [model guide](docs/model.md) for the parameter settings.
 
 ![Figure 6. Discretization of the choice functions.](docs/figure-6.png)
 
 ## Run the 21-city instance
 
-For the original model fingerprints, use a separate Python 3.12 environment with **Gurobi 12.0.3** and a valid license for that release. Install the [pinned reference requirements](requirements.txt). Replace `DATA_DIR` with the [private input directory](docs/model.md#input-files). The first command builds and verifies M. The second runs a short solve with explicit limits. The third uses the source settings for MR.
+For the original model fingerprints, use a separate Python 3.12 environment with **Gurobi 12.0.3** and a valid license for that release. Install the [pinned reference requirements](requirements.txt). Replace `DATA_DIR` with the [private input directory](docs/model.md#input-files). After installation, the commands verify M, run a short M solve and solve MR with its default settings.
 
 ```bash
 python -m pip install -r requirements.txt

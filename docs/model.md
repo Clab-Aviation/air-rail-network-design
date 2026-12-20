@@ -18,7 +18,15 @@ Supply one directory with these five original 21-city files. The program reads t
 
 ## Read the code
 
-Start at `populate` in [model.py](../airrail/model.py). The labels below refer to the source code. Row names and variable order are preserved so that the LP exports can be compared directly.
+Each model implements `add_choice` with the same arguments. Select a row to inspect the choice constraints. The two log terms use different approximation directions.
+
+| Model | Implementation | Passenger choice |
+| --- | --- | --- |
+| M | [`model_m.py`](../airrail/model_m.py) | Exponential utility terms and quadratic flow bounds |
+| MC | [`model_mc.py`](../airrail/model_mc.py) | Tangent intersections for log share and secants for log remaining share |
+| MR | [`model_mr.py`](../airrail/model_mr.py) | Secant interpolation for log share and tangent outer approximation for log remaining share |
+
+For shared constraints, start at `populate` in [model.py](../airrail/model.py). The labels below refer to the source code. Row names and variable order are preserved so that the LP exports can be compared directly.
 
 | Source block | Function |
 | --- | --- |
@@ -27,7 +35,7 @@ Start at `populate` in [model.py](../airrail/model.py). The labels below refer t
 | C16–C17 | Each candidate leg bounds itinerary activation from above. The last candidate leg in source order gives the lower bound in `add_c17`. |
 | C18–C22 | Activation and frequency bounds, frequency by aircraft type, fleet balance |
 | C23–C25 | Minimum flight frequency along an itinerary, with a selector for each itinerary–leg incidence |
-| C26–C28 | Utility, outside options and choice limits in `add_choice`. MC and MR call [choice.py](../airrail/choice.py). |
+| C26–C28 | Shared utility and outside options, followed by the selected model's choice constraints. |
 | C30 | Passenger load versus seats by aircraft type |
 | C9 | `set_profit` deducts transfer investments and flight operating costs from receipts on air legs. |
 
@@ -44,7 +52,7 @@ The 21-city M build retains 36 transfer itineraries and 220 frequency selectors.
 | Flow variable | Passengers | Share | Share |
 | Threads | 64 | 64 | 64 |
 
-The discrete formulations multiply shares by demand for both revenue and capacity. The original grids are implemented separately in `add_mc` and `add_mr`. The CLI accepts time and thread overrides. A change in optimization limits can change the incumbent at termination.
+The discrete formulations multiply shares by demand for both revenue and capacity. Each discrete model defines its own grid in its `add_choice` function. The CLI accepts time and thread overrides. A change in optimization limits can change the incumbent at termination.
 
 ## Output files
 

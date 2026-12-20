@@ -11,7 +11,7 @@ from gurobipy import GRB
 
 from .demo import round_trip
 from .inputs import load_network
-from .model import populate
+from .model import FORMULATIONS, populate
 
 BASELINE = tomllib.loads(Path(__file__).with_name("baseline.toml").read_text("utf-8"))
 FIELDS = ("NumVars", "NumBinVars", "NumConstrs", "NumQConstrs", "NumGenConstrs")
@@ -37,7 +37,7 @@ def inspect_model(model, ref):
             raise ValueError(
                 f"Model mismatch before optimization: {report}. Check the reference environment."
             )
-        report.update(source=ref["source"], matches_reference=True)
+        report["matches_reference"] = True
     return report
 
 
@@ -112,6 +112,7 @@ def run(
             report = inspect_model(model, defaults if root is not None else None)
             report.update(
                 method=method,
+                source=Path(FORMULATIONS[method].__file__).name,
                 instance="demo" if root is None else "CD",
                 gurobi=gp.gurobi.version(),
             )

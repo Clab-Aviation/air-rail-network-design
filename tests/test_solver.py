@@ -54,6 +54,7 @@ class NetworkTests(unittest.TestCase):
         )
         result = run("m")
         self.assertEqual(result["status"], "optimal")
+        self.assertEqual(result["source"], "model_m.py")
         self.assertAlmostEqual(
             result["incumbent"], 2 * (120 * 100 * cap - 500), delta=0.05
         )
@@ -64,6 +65,7 @@ class NetworkTests(unittest.TestCase):
         for method in ("mc", "mr"):
             with self.subTest(method=method):
                 result = run(method)
+                self.assertEqual(result["source"], f"model_{method}.py")
                 self.assertEqual(result["status"], "optimal")
                 self.assertGreater(result["incumbent"], 0)
                 self.assertEqual(result["counts"]["NumQConstrs"], 0)
@@ -84,7 +86,7 @@ class ReferenceTests(unittest.TestCase):
         verify_files(
             Path(os.environ["AIRRAIL_SOURCE"]),
             {
-                entry["source"]: entry["source_sha256"]
+                entry["reference_file"]: entry["reference_sha256"]
                 for entry in BASELINE["models"].values()
             },
         )

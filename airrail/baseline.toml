@@ -9,8 +9,8 @@
 [models.m]
 counts = [1504, 560, 1916, 182, 182]
 fingerprint = "94ea0738"
-source = "Nonconvex.py"
-source_sha256 = "318dbeaacbd487096792dfad870b2fa13af182509665e0ff53186eedceeb86b6"
+reference_file = "Nonconvex.py"
+reference_sha256 = "318dbeaacbd487096792dfad870b2fa13af182509665e0ff53186eedceeb86b6"
 lp_sha256 = "780f4be2b9ec13e8170252fab57f880e3d2e3b8b884da8658143429d43a5c8eb"
 threads = 64
 seconds = 18000
@@ -18,16 +18,16 @@ seconds = 18000
 [models.mc]
 counts = [92686, 36960, 75626, 0, 0]
 fingerprint = "14a5210a"
-source = "MC.py"
-source_sha256 = "27164866f2f02a51cca13e837aeb7f4725225e6c127721dd2464ced17cef0ff3"
+reference_file = "MC.py"
+reference_sha256 = "27164866f2f02a51cca13e837aeb7f4725225e6c127721dd2464ced17cef0ff3"
 lp_sha256 = "43adfeebb996d36804e1bc1b9be76e56a1b426b50f87c8d141ec860ba71a92d0"
 threads = 64
 
 [models.mr]
 counts = [56468, 18760, 57790, 0, 0]
 fingerprint = "dcfa9197"
-source = "MR_0315.py"
-source_sha256 = "d7e1caef1c3e519e5f4efdfd2b7aad1d0a749280a25f202cf0ce44bc740cd372"
+reference_file = "MR_0315.py"
+reference_sha256 = "d7e1caef1c3e519e5f4efdfd2b7aad1d0a749280a25f202cf0ce44bc740cd372"
 lp_sha256 = "4ff1de8b48c18bc6d5d3e759d84058c69cf2161b96770da6174c09745ecc65db"
 threads = 64
 seconds = 18000

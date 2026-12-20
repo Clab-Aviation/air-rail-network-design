@@ -1,11 +1,12 @@
 """Gurobi network design with the original row names and construction order."""
 
 import gurobipy as gp
-import numpy as np
 from gurobipy import GRB
 
-from .choice import add_mc, add_mr
+from . import model_m, model_mc, model_mr
 from .inputs import Network
+
+FORMULATIONS = {"m": model_m, "mc": model_mc, "mr": model_mr}
 
 
 def add_c17(M1, od_AirCanPath_CanAirlink_dic, x_a_C35_GRB, y_od_k_C36_GRB):
@@ -42,7 +43,8 @@ def add_choice(
             if selected_values:
                 candidate_u_od_k[od_pair] = selected_values
     beta_k_v_od = 0.015
-    M_C26 = {"m": 30, "mc": 40, "mr": 10}[method]
+    formulation = FORMULATIONS[method]
+    M_C26 = formulation.CANDIDATE_PENALTY
     C26_RHS_dic = {}
     for o, d in data.od_AirCanPath_dic.keys():
         for k in data.od_AirCanPath_dic[o, d]:
@@ -84,27 +86,10 @@ def add_choice(
                 u_od_k_C31_GRB[o, d, k] == C27_RHS_dic[o, d, k],
                 f"C27_od_k_({o},{d},{k})",
             )
-    if method == "m":
-        exp_u_od_k_GRB = {}
-        for o, d in data.od_AirPath_link_dic.keys():
-            for k in data.od_AirPath_link_dic[o, d].keys():
-                exp_u_od_k_GRB[o, d, k] = M1.addVar(
-                    vtype=GRB.CONTINUOUS,
-                    lb=0,
-                    name=f"exp_u_od_k_{o},{d},{k}",
-                )
-        M1.update()
-        for o, d in data.od_AirPath_link_dic.keys():
-            for k in data.od_AirPath_link_dic[o, d].keys():
-                M1.addGenConstrExp(
-                    u_od_k_C31_GRB[o, d, k],
-                    exp_u_od_k_GRB[o, d, k],
-                    name=f"C2_exp_u_od_k_{o}_{d}_{k}",
-                )
     u_od = {**candidate_u_od_k, **existing_u_od_k}
     u_ground_od = {}
     for o, d in u_od:
-        utility_multiplier = 0.45 if method == "mc" else 0.35
+        utility_multiplier = formulation.RAIL_MULTIPLIER
         values = list(u_od[o, d].values())
         if values:
             u_ground_od[o, d] = values[0] * utility_multiplier
@@ -114,40 +99,9 @@ def add_choice(
         values = list(u_od[o, d].values())
         if values:
             u_airline_od[o, d] = values[0] * utility_multiplier
-    if method == "m":
-        for o, d in data.od_AirPath_link_dic.keys():
-            for k in data.od_AirPath_link_dic[o, d].keys():
-                M1.addConstr(
-                    flow_od_k_GRB[o, d, k]
-                    * (
-                        exp_u_od_k_GRB[o, d, k]
-                        + np.exp(u_ground_od[o, d])
-                        + np.exp(u_airline_od[o, d])
-                    )
-                    <= exp_u_od_k_GRB[o, d, k] * data.od_demand_dic[o, d],
-                    f"C28_od_k_({o},{d})_{k}",
-                )
-        M1.update()
-    elif method == "mc":
-        add_mc(
-            M1,
-            data.od_AirPath_dic,
-            data.od_AirPath_link_dic,
-            flow_od_k_GRB,
-            u_od_k_C31_GRB,
-            u_ground_od,
-            u_airline_od,
-        )
-    else:
-        add_mr(
-            M1,
-            data.od_AirPath_dic,
-            data.od_AirPath_link_dic,
-            flow_od_k_GRB,
-            u_od_k_C31_GRB,
-            u_ground_od,
-            u_airline_od,
-        )
+    formulation.add_choice(
+        M1, data, flow_od_k_GRB, u_od_k_C31_GRB, u_ground_od, u_airline_od
+    )
 
 
 def set_profit(M1, data: Network, method, flow_od_k_GRB, z_i_h_C37_GRB, w_a_p_C34_GRB):
