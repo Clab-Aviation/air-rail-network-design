@@ -1,8 +1,8 @@
 # Air-Rail Integrated Flight Network Design
 
-**Clab · Research software**　|　[中文说明](docs/zh.md)　|　[Model guide](docs/model.md)　|　[21-city case study](docs/validation.md)
+**Clab · Research software** | [Chinese guide](docs/zh.md) | [Model guide](docs/model.md) | [21-city case study](docs/validation.md)
 
-在网络层面刻画民航与铁路的合作与竞争关系，从航空公司的视角建立航线规划的决策支持工具。成果发表在交通运输领域知名期刊*Transportation Research Part E: Logistics and Transportation Review*。
+We model how airlines and rail operators cooperate and compete across a transportation network. We use this model to develop a decision support tool for airline route planning. Our study was published in *Transportation Research Part E: Logistics and Transportation Review*, a leading journal in transportation research.
 
 ![Figure 2. Frequency links airline decisions to passenger utility, demand and capacity.](docs/figure-2.png)
 
