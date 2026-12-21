@@ -1,2 +1,4 @@
-gurobipy==12.0.3
--r requirements-data.txt
+gurobipy==13.0.4
+numpy==2.3.5
+pandas==3.0.1
+openpyxl==3.1.5

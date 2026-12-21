@@ -1,3 +1,0 @@
-# Synthetic examples and GitHub Actions only. Use requirements.txt for reference builds.
-gurobipy>=13.0,<14
--r requirements-data.txt
