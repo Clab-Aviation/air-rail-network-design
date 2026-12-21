@@ -6,18 +6,25 @@ We model how airlines and rail operators cooperate and compete across a transpor
 
 ![Figure 2. Frequency links airline decisions to passenger utility, demand and capacity.](docs/figure-2.png)
 
-## Start with a small example
+## Computing environment
 
-We provide a synthetic round trip between two cities so readers can run the model without the research dataset. Use **Python 3.12** and the [Gurobi 13.x demo environment](requirements-demo.txt). Run the following commands from the repository root.
+This implementation uses **Python 3.12** and **Gurobi 13.0.4** for both the two-city example and the 21-city case study. In a Python 3.12 environment, install the [dependencies](requirements.txt) once from the repository root.
 
 ```bash
-python -m pip install -r requirements-demo.txt
+python -m pip install -r requirements.txt
+```
+
+The example runs with a valid size-limited Gurobi license. The 21-city case study requires a license that covers the full problem size.
+
+## Two-city example
+
+We provide a synthetic round trip between two cities so readers can explore the model without the research dataset.
+
+```bash
 python -m airrail --demo --method m --output runs/demo.json
 ```
 
 The expected weekly profit for this example is **5,036.61** under M. To run either approximation, change `--method m` to `--method mc` or `--method mr`.
-
-The example fits within the limits of a valid size-limited Gurobi license.
 
 ## Nonconvex model M and its two approximations
 
@@ -40,10 +47,9 @@ We study a network of 21 cities, 72 directed flight legs and 182 origin–destin
 
 **Data availability.** The research dataset is not distributed with this repository. Readers with access to the data can replace `DATA_DIR` with the directory containing the [five input files](docs/model.md#input-files).
 
-Use a separate **Python 3.12** environment with **Gurobi 12.0.3** and a valid license for the full instance. Install the dependencies, then run the command for the formulation of interest.
+Choose the command for M, its conservative approximation MC or its relaxed approximation MR.
 
 ```bash
-python -m pip install -r requirements.txt
 python -m airrail --data "DATA_DIR" --method m  --output runs/m.json
 python -m airrail --data "DATA_DIR" --method mc --output runs/mc.json
 python -m airrail --data "DATA_DIR" --method mr --output runs/mr.json

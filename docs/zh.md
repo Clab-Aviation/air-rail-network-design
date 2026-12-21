@@ -26,12 +26,21 @@
 | [solve.py](../airrail/solve.py) | 调用 Gurobi，输出求解状态、目标值、上界和相对间隙 |
 | [demo.py](../airrail/demo.py) | 两个城市之间的双向直飞示例 |
 
-## 先运行示例
+## 运行环境
 
-我们提供了一个两城市虚拟算例，无需研究数据即可运行。请在独立的 Python 3.12 环境中使用 Gurobi 13.x，在仓库根目录执行以下命令。主模型在该虚拟算例中的每周利润约为 **5,036.61**。
+当前代码统一使用 **Python 3.12** 和 **Gurobi 13.0.4**。在 Python 3.12 环境中进入仓库根目录，安装一次[依赖库](../requirements.txt)即可运行两城市示例和 21 城市算例。
 
 ```bash
-python -m pip install -r requirements-demo.txt
+python -m pip install -r requirements.txt
+```
+
+两城市示例可使用有效的 Gurobi 小规模许可。求解 21 城市算例需要支持完整问题规模的有效许可。
+
+## 两城市示例
+
+我们提供了一个两城市虚拟算例，无需研究数据即可运行。主模型在该示例中的每周利润约为 **5,036.61**。
+
+```bash
 python -m airrail --demo --method m --output runs/demo.json
 ```
 
@@ -41,10 +50,9 @@ python -m airrail --demo --method m --output runs/demo.json
 
 **数据可用性**　研究数据未随仓库分发。已获得数据的读者可将 `DATA_DIR` 替换为存放[五个输入文件](model.md#input-files)的目录。
 
-请在单独的 Python 3.12 环境中安装依赖，并配置支持完整算例规模的 **Gurobi 12.0.3** 有效许可。安装后，根据需要选择主模型 M、保守近似 MC 或松弛近似 MR 的求解命令。
+根据需要选择主模型 M、保守近似 MC 或松弛近似 MR 的求解命令。
 
 ```bash
-python -m pip install -r requirements.txt
 python -m airrail --data "DATA_DIR" --method m  --output runs/m.json
 python -m airrail --data "DATA_DIR" --method mc --output runs/mc.json
 python -m airrail --data "DATA_DIR" --method mr --output runs/mr.json
