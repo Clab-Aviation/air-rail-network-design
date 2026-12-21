@@ -2,15 +2,22 @@
 __pycache__/
 .ruff_cache/
 *.py[cod]
+# Local Gurobi configuration and optimization output
 *.lic
+gurobi.env
 .env*
 *.lp
+*.ilp
+*.mst
+*.bas
+*.rew
 *.mps
 *.log
+# Research data and local experiment files
 *.xlsx
 *.csv
 *.txt
-!requirements*.txt
+!requirements.txt
 *.json
 *.sol
 *.prm
