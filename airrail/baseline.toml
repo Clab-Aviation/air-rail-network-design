@@ -1,4 +1,4 @@
-# Original input and source digests, recorded before refactoring.
+# 21-city instance. Input digests identify the dataset used for the study.
 [inputs]
 "23_data3.xlsx" = "963476c84dcb03d222e1945fb6eeb8b55e9fd9ae670ef5f9635589a339dd9ca9"
 "candidate_flight.xlsx" = "87073bf3ce064303960069aa6c5040bd2d023b2c66adeabee0f8eb5969bd5565"
@@ -6,6 +6,8 @@
 "od_path_link_dic.txt" = "e546fdc3ff76002dfc82c2bbf616f51495ed66fb4d27d067625f1a1a30209617"
 "城市编号映射.csv" = "587d80cdd925bf855c9704d3ba3f70a9a87447cabfa6feeee87a42a83e476e7f"
 
+# Counts are variables, binary variables, linear rows, quadratic rows
+# and general constraints before presolve.
 [models.m]
 counts = [1504, 560, 1916, 182, 182]
 fingerprint = "94ea0738"
