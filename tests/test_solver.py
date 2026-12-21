@@ -15,6 +15,13 @@ from airrail.solve import BASELINE, outcome, run, verify_files
 
 
 class NetworkTests(unittest.TestCase):
+    def test_solver_version(self):
+        requirements = Path(__file__).resolve().parents[1] / "requirements.txt"
+        version = ".".join(map(str, gp.gurobi.version()))
+        self.assertIn(
+            f"gurobipy=={version}", requirements.read_text("utf-8").splitlines()
+        )
+
     def test_c17_uses_final_candidate_leg(self):
         with gp.Env(empty=True) as env:
             env.setParam("OutputFlag", 0)
